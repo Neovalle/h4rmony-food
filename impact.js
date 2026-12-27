@@ -25,9 +25,10 @@ function renderSplit(f){
  }
  if(!(f.price>0))$('note').textContent='Enter the pack price to see how much goes to each component.'
  const max=Math.max(...a.map(r=>r[3]))
- $('table').innerHTML=a.map(([i,g,name,x])=>{
+ const weight=g=>(g>0&&g<0.001?'&lt;0.001':fmt(g))+' g'
+ $('table').innerHTML='<div class="tr packHead"><span>Component</span><em hidden></em><span>In pack</span><span>Price share</span></div>'+a.map(([i,g,name,x])=>{
  const [label,,ic,col]=rows[i]||['','','box','#80928b']
- return '<div class=tr><strong><b style="color:'+col+'">'+icon(ic)+'</b>'+(name||label)+'</strong><em><span style="background:'+col+';width:'+100*x/max+'%"></span></em><span>'+(f.price>0?shareText(f.price*x):'—')+'</span></div>'
+ return '<div class=tr><strong><b style="color:'+col+'">'+icon(ic)+'</b>'+(name||label)+'</strong><em><span style="background:'+col+';width:'+100*x/max+'%"></span></em><span>'+weight(g)+'</span><span>'+(f.price>0?shareText(f.price*x):'—')+'</span></div>'
  }).join('')
- if(f.price>0)$('summary').innerHTML='<div class=row><strong>Pack total</strong><strong>£'+f.price.toFixed(2)+'</strong></div>'
+ $('summary').innerHTML='<div class="tr packSum"><strong>Pack total</strong><em hidden></em><span>'+weight(f.unit==='ml'?f.mass:f.size)+'</span><span>'+(f.price>0?'£'+f.price.toFixed(2):'—')+'</span></div>'
 }

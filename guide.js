@@ -19,14 +19,51 @@ function amount(v,i,grams){
  const n=v*grams/100
  return (n>0&&n<.001?'&lt;0.001':fmt(+n.toPrecision(4)))+' '+units[i]
 }
+let keptFood=null
+const targets=[100,10,5,10,1,1,1,100,100,100,1,10,10,1]
+function nutrientMoney(pounds){
+ if(pounds===0)return '0p'
+ if(pounds<.0001)return '&lt;0.01p'
+ return pounds<.99995?Number((100*pounds).toFixed(2))+'p':'£'+pounds.toFixed(2)
+}
+function share(v,i,cost){
+ if(!i||!(cost>=0)||typeof v!=='number')return '—'
+ const divisor={g:1,mg:1000,'µg':1000000}[units[i]]
+ return nutrientMoney(cost*v/(100*divisor))
+}
+function supply(food,i,kg){
+ const v=food[2][i]
+ return kg>=0&&v>0?nutrientMoney(kg*targets[i]/(10*v)):'—'
+}
 function portion(){
  const g=+$('grams').value,kg=$('kg').valueAsNumber
+ const valid=kg>=0&&g>0,cost=valid?g*kg/1000:NaN
  $('chosen').textContent=current[1]
- $('servingCost').textContent=g>0&&kg>=0?'Portion cost · £'+(g*kg/1000).toFixed(2):''
- $('nutri').innerHTML=g>0?'<div class=line><span>Nutrient</span><span>Per 100 g</span><span>Your portion</span></div>'+names.map((n,i)=>'<div class=line><span>'+n+'</span><span>'+amount(current[2][i],i,100)+'</span><strong>'+amount(current[2][i],i,g)+'</strong></div>').join(''):'<p>Enter a portion weight above zero.</p>'
+ $('servingCost').textContent=valid?'Portion cost · £'+cost.toFixed(2):''
+ $('keepFood').hidden=!!keptFood||!valid
+ $('endCompare').hidden=!keptFood
+ $('keptFood').textContent=keptFood?'Saved food · '+keptFood.food[1]+' (£'+fmt(keptFood.kg)+'/kg)':''
+ const table=$('nutri')
+ table.className=keptFood?'comparing':''
+ const row=cells=>'<div class=line>'+cells.map(c=>'<span>'+c+'</span>').join('')+'</div>'
+ if(keptFood){
+ const same=current===keptFood.food
+ $('costHint').textContent=(same?'Choose another food from the search results and enter its price per kg. ':!(kg>=0)?'Enter the second price per kg. ':'')+'Each price buys enough food to provide the amount shown. Portion size does not affect this comparison. A dash means the cost cannot be calculated.'
+ table.innerHTML=row(['Nutrient amount','Saved food','Selected food'])+names.map((n,i)=>row([n+'<small>'+targets[i]+' '+units[i]+'</small>',supply(keptFood.food,i,keptFood.kg),same?'—':supply(current,i,kg)])).join('')
+ return
+ }
+ $('costHint').textContent=valid?'Price share is based on weight. Energy has no weight. Sugars are part of carbohydrate and saturated fat is part of fat, so the rows overlap.':'Enter a price per kg to see each nutrient’s share of the portion price and compare foods.'
+ table.innerHTML=g>0?row(['Nutrient','Per 100 g','Your portion',...(valid?['Price share']:[])])+names.map((n,i)=>row([n,amount(current[2][i],i,100),amount(current[2][i],i,g),...(valid?[share(current[2][i],i,cost)]:[])])).join(''):'<p>Enter a portion weight above zero.</p>'
 }
+$('keepFood').onclick=()=>{
+ keptFood={food:current,kg:$('kg').valueAsNumber}
+ portion()
+ $('term').focus()
+ $('term').select()
+}
+$('endCompare').onclick=()=>{keptFood=null;portion()}
 function selectItem(f){
- if(f!==current)$('kg').value=''
+ if(f!==current)$('kg').value=keptFood?.food===f?keptFood.kg:''
  current=f
  for(const b of $('options').children)b.setAttribute('aria-pressed',b.value===f[0])
  portion()

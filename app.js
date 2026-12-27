@@ -34,7 +34,33 @@ function calc(){
 $('mass').oninput=$('price').oninput=$('size').oninput=calc
 function modal(t,h){$('title').textContent=t;$('body').innerHTML=h;icons();if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 $('closeDlg').onclick=()=>dlg.close()
-$('help').onclick=()=>modal('How it works','<p><strong>Where your money goes</strong>Each component gets the same percentage of the price as its share of the pack weight. If 2% is salt, its share of a £2.50 pack is 5p. This estimates how the price splits by weight. Actual ingredient costs are unknown.</p><p>We subtract sugars from carbohydrates and saturated fat from total fat to avoid counting them twice. We use UK labels with fibre listed separately. The remainder includes water and unlisted components. For drinks, enter net weight in grams as well as volume.</p><p><strong>Environmental estimates</strong>Compare food categories for the same weight in the separate Environment reference. These averages are independent of the product calculator.</p><p><strong>Food nutrients</strong>Choose a food and its preparation, then set the portion weight. If you know the price per kilogram in the same form, enter it for a portion cost.</p><p>Submitted searches go to Open Food Facts. Photos and bookmarks stay on this device.</p>')
+$('help').onclick=()=>{
+ modal('How it works',`
+ <h3>Price split · where your money goes</h3>
+ <p>Enter the price and size of the whole pack. Each row shows the weight in the entire pack and its share of the price. For example, 2 g of salt in a 100 g pack is 2% of its weight, so salt accounts for 5p of a £2.50 pack.</p>
+ <p>The split is an estimate by weight. Actual ingredient costs are unknown. Sugars and saturated fat are shown separately from other carbs and fats to avoid double counting. The remainder includes water and unlisted components. For drinks, enter net weight in grams as well as volume.</p>
+ <h4>Save a product</h4>
+ <p>Enter the pack price and size, then tap the bookmark beside the product name. This saves its price, size and nutrition values. Tap the same bookmark again to remove it.</p>
+ <p>Tap <b>Saved</b> at the top to open your list. Choose a product to load it back into Price split, or tap the bin beside it to delete it.</p>
+ <p>Saved products stay in this browser on this device. Clearing site data removes them. Food nutrients and comparisons aren’t saved.</p>
+ <p>Submitted product searches go to Open Food Facts. Photos stay on this device.</p>
+ <h3>Food nutrients · price per kilogram</h3>
+ <p>Open <b>Food nutrients</b> and choose a food. Under its name, enter your <b>Portion weight</b> in grams. In <b>Price per kg (optional)</b> beside it, type the shelf price in pounds per kilogram.</p>
+ <p>For example, enter <b>150</b> for an apple portion and <b>2.00</b> for £2/kg. The cost appears just below the fields as <b>£0.30</b>. Leave the price blank to see nutrients only.</p>
+ <p><b>Price share</b> uses each nutrient’s weight as a fraction of your portion. Energy has no weight. Sugars are included in carbohydrate and saturated fat in fat, so don’t add the rows together.</p>
+ <h4>Compare nutrient costs</h4>
+ <p>Choose lentils and enter their price per kg. For boiled lentils, divide the amount you paid by the cooked weight in kilograms. Select <b>Compare nutrient costs</b>, choose another food and enter its price per kg. Compare the cost of getting 10 g of protein, 5 g of fibre or the other amounts shown. Each row uses the full price of the food needed to supply that amount. These amounts are for comparison only.</p>
+ <button class=link id=goPrice>Go to Price per kg</button>
+ <h3>Environment</h3>
+ <p>Choose two foods and a weight to compare their average greenhouse gas emissions and freshwater withdrawals. These figures are independent of the product calculator.</p>
+ <h3>Cite H4rmony Food</h3>
+ <p>Tap <b>Cite</b> at the top to copy a reference crediting Jorge Vallego. For the underlying data, follow the source links in each section.</p>`)
+ $('goPrice').onclick=()=>{
+ dlg.close();viewPage('whole')
+ if(document.querySelector('.portion').hidden){$('term').value='';foodList()}
+ $('kg').focus({preventScroll:true});$('kg').scrollIntoView({block:'center'})
+ }
+}
 function persist(){try{localStorage.nutripence=JSON.stringify(stash)}catch{alert('Browser storage unavailable. Saved for this session only.')}calc()}
 $('save').onclick=()=>{
  if(food.price<=0||food.size<=0)return $('price').focus()
@@ -116,3 +142,26 @@ $('about').onclick=$('story').onclick=()=>modal('About H4rmony Food',`
 <p>We keep environmental averages separate from individual products. You decide which comparisons matter to you.</p>
 <button class="primary" id="explain">How it works</button>`)
 $('body').addEventListener('click',e=>{if(e.target.id==='explain')$('help').click()})
+
+$('cite').onclick=()=>{
+ const url=location.hostname.endsWith('.github.io')?location.origin+location.pathname:'https://theh4rmonyproject.org/'
+ const reference='Vallego, J. (2026). H4rmony Food (Version 1.3) [Web application]. The H4rmony Project. '+url
+ modal('Cite H4rmony Food',`
+ <p>Created by <b>Jorge Vallego</b> for The H4rmony Project.</p>
+ <label for="reference">Suggested reference</label>
+ <textarea id="reference" rows="5" readonly>${esc(reference)}</textarea>
+ <button class="primary" id="copyReference">Copy citation</button>
+ <p id="copyResult" role="status"></p>
+ <p>In-text citation <b>(Vallego, 2026)</b></p>`)
+ const field=$('reference'),result=$('copyResult')
+ $('copyReference').onclick=async()=>{
+  try{
+   await navigator.clipboard.writeText(reference)
+   result.textContent='Citation copied.'
+  }catch{
+   field.focus()
+   field.select()
+   result.textContent='Use Copy on the selected text to copy the citation.'
+  }
+ }
+}

@@ -6,6 +6,26 @@ An app by [The H4rmony Project](https://theh4rmonyproject.org/).
 
 A static, mobile-friendly food price calculator, nutrient guide and separate environmental reference. No build, API key, database or server application is needed.
 
+## Saved products
+
+In Price split, enter a price and pack size and tap the bookmark beside the product name. Open Saved to reload or remove a product. Bookmarks are stored in this browser on this device. Clearing site data removes them.
+
+## Citation
+
+Use Cite to copy the reference for H4rmony Food by Jorge Vallego (2026), version 1.3. On GitHub Pages the reference uses the current app URL.
+
+## Portion prices and pack weights
+
+In **Food nutrients**, select a food, enter your portion weight in grams and optionally enter the price per kilogram in pounds. A 150 g portion at £2.00/kg costs £0.30. The **Go to Price per kg** shortcut in **How it works** opens this field.
+
+**Price split** shows each nutrient’s weight in the whole pack and its estimated share of the price by weight.
+
+## Comparing nutrient costs
+
+The price share for a nutrient is its fraction of the portion weight multiplied by the portion price. Rows can overlap. Energy has no mass.
+
+Choose a food and enter its price per kilogram, then select **Compare nutrient costs**. Search for another food and enter its price. Each row shows the cost of buying enough of either food to supply the stated amount. A dash appears for unavailable, trace or zero quantities in this comparison. For cooked lentils, divide the price of the dry lentils used by the weight in kilograms after cooking.
+
 ## Publish on GitHub Pages
 
 1. Extract the ZIP on a computer. Keep the icons folder and all the loose files together.
