@@ -1,0 +1,118 @@
+const $=s=>document.getElementById(s),dlg=document.querySelector('dialog')
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const icon=n=>'<i data-i="'+n+'"></i>'
+function icons(){document.querySelectorAll('[data-i]').forEach(i=>i.style.setProperty('--icon','url(icons/'+i.dataset.i+'.svg)'))}
+const rows=[
+['Protein','proteins','dumbbell','#12885d'],['Fibre','fiber','wheat','#bf8022'],['Carbohydrate','carbohydrates','bean','#547cce'],['Total fat','fat','droplet','#9660cb'],['Saturated fat','saturated-fat','layers','#dc7240'],['Sugars','sugars','candy','#d94c71'],['Salt','salt','gem','#537489'],['Energy','energy-kcal','flame','#ce8b20']]
+const example={name:'Smooth Peanut Butter',brand:'Example product',price:2.5,size:340,unit:'g',v:[26,7,12,49,7,5.5,.6,600],jar:true}
+let food=structuredClone(example),db=[],stash=[],timer,request=0
+try{stash=JSON.parse(localStorage.nutripence||'[]')}catch{}
+fetch('foods.json').then(r=>r.json()).then(a=>db=a).catch(()=>{})
+const fmt=n=>Number(n.toFixed(3)).toLocaleString('en-GB',{maximumFractionDigits:3})
+const money=n=>n>=100?'£'+(n/100).toFixed(2):n<.01?'&lt;0.01p':n.toFixed(2)+'p'
+function show(f){
+ food=structuredClone(f)
+ $('name').textContent=f.name
+ $('source').textContent=f.brand+(f.jar?' · Illustrative price':'')
+ $('photo').style.backgroundImage=f.jar?'url(jar.webp)':'none'
+ $('photo').innerHTML=f.jar?'':icon('shopping-basket')
+ $('price').value=f.price?Number(f.price).toFixed(2):''
+ $('size').value=f.size||''
+ $('unit').textContent=f.unit
+ $('massWrap').hidden=f.unit!=='ml'
+ $('mass').value=f.mass||''
+ calc();icons()
+}
+function calc(){
+ let p=food.price=+$('price').value,s=food.size=+$('size').value,ok=p>0&&s>0
+ $('rate').innerHTML=ok?money(10000*p/s)+' / 100 '+food.unit:'Enter price and size'
+ if(food.unit==='ml')food.mass=+$('mass').value
+ renderSplit(food)
+ $('save').classList.toggle('active',stash.some(f=>JSON.stringify(f)===JSON.stringify(food)))
+ $('count').textContent=stash.length;icons()
+}
+$('mass').oninput=$('price').oninput=$('size').oninput=calc
+function modal(t,h){$('title').textContent=t;$('body').innerHTML=h;icons();if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+$('closeDlg').onclick=()=>dlg.close()
+$('help').onclick=()=>modal('How it works','<p><strong>Where your money goes</strong>Each component gets the same percentage of the price as its share of the pack weight. If 2% is salt, its share of a £2.50 pack is 5p. This estimates how the price splits by weight. Actual ingredient costs are unknown.</p><p>We subtract sugars from carbohydrates and saturated fat from total fat to avoid counting them twice. We use UK labels with fibre listed separately. The remainder includes water and unlisted components. For drinks, enter net weight in grams as well as volume.</p><p><strong>Environmental estimates</strong>Compare food categories for the same weight in the separate Environment reference. These averages are independent of the product calculator.</p><p><strong>Food nutrients</strong>Choose a food and its preparation, then set the portion weight. If you know the price per kilogram in the same form, enter it for a portion cost.</p><p>Submitted searches go to Open Food Facts. Photos and bookmarks stay on this device.</p>')
+function persist(){try{localStorage.nutripence=JSON.stringify(stash)}catch{alert('Browser storage unavailable. Saved for this session only.')}calc()}
+$('save').onclick=()=>{
+ if(food.price<=0||food.size<=0)return $('price').focus()
+ let i=stash.findIndex(f=>JSON.stringify(f)===JSON.stringify(food))
+ if(i<0)stash.unshift(structuredClone(food));else stash.splice(i,1)
+ persist()
+}
+$('saved').onclick=()=>{modal('Saved products',stash.length?stash.map(f=>'<div class=row><button class=item>'+esc(f.name)+' · '+f.size+f.unit+' · £'+f.price.toFixed(2)+'</button><button aria-label="Remove saved product">'+icon('trash-2')+'</button></div>').join(''):'<p>Use the bookmark beside a product name to save its nutrition values and price here.</p>')
+ document.querySelectorAll('#body .row').forEach((r,i)=>{r.firstChild.onclick=()=>{viewPage("pack");show(stash[i]);dlg.close()};r.lastChild.onclick=()=>{stash.splice(i,1);persist();$('saved').click()}})}
+function product(p){
+ let a=p.nutriments||{},size=+p.product_quantity||0,u=(p.product_quantity_unit||'').toLowerCase()
+ return {name:p.product_name||p.product_name_en,brand:(p.brands||'')+' · Open Food Facts',code:p.code,size,unit:['l','cl','ml'].includes(u)?'ml':'g',v:rows.map(([,key],i)=>{let x=a[key+'_100g'];return x!=null&&x!==''&&+x>=0&&+x<=(i===7?1000:100)?+x:null})}
+}
+const q=$('query'),list=$('list')
+function closeList(){request++;list.hidden=true}
+function results(a,msg){
+ list.hidden=false;list.innerHTML=a.slice(0,30).map(f=>'<button>'+icon('shopping-basket')+'<span>'+esc(f.name)+'<br><span style="color:#63746c;font-weight:500">'+esc(f.brand)+(f.size?' · '+f.size+f.unit:'')+'</span></span></button>').join('')+'<p>'+msg+'</p><button class=link id=other>'+icon('plus')+'Enter product manually</button>'
+ list.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{closeList();if(a[i]){show(a[i]);q.value='';$('clear').hidden=true;if(!food.price)$('price').focus()}else editor({name:q.value,unit:'g',v:[]})});icons()
+}
+function search(live=false){
+ let str=q.value.trim().toLowerCase(),id=++request
+ $('clear').hidden=!str
+ let a=[example,...db].filter(f=>str.split(/\s+/).every(w=>(f.name+' '+f.brand+' '+f.code).toLowerCase().includes(w)))
+ if(!str)return results([example,...db.slice(0,4)],'Try a product name, brand or barcode.')
+ if(!live)return results(a,'Press Search or Enter to search Open Food Facts online.')
+ results(a,'Searching Open Food Facts…')
+ let base='https://world.openfoodfacts.org/',barcode=/^\d{8,14}$/.test(str)
+ fetch(base+(barcode?'api/v2/product/'+str+'.json':'cgi/search.pl?search_terms='+encodeURIComponent(str)+'&search_simple=1&action=process&json=1&page_size=20')+'&fields=product_name,brands,quantity,nutriments,code,product_quantity,product_quantity_unit'.replace(/^&/,barcode?'?':'&'),{signal:AbortSignal.timeout(12000)}).then(r=>r.json()).then(data=>{
+ if(id!==request)return
+ for(let p of data.products||[data.product])if(p?.product_name&&!a.some(f=>f.code===p.code))a.push(product(p))
+ results(a,a.length?'Check the pack details before comparing.':'No matches. Try a shorter name or scan the label.')
+ }).catch(()=>{if(id===request)results(a,'Online search unavailable. Showing local matches only.')})
+}
+q.onfocus=q.oninput=()=>search()
+$('search').onsubmit=e=>{e.preventDefault();search(true)}
+$('clear').onclick=()=>{q.value='';q.focus();search()}
+document.addEventListener('click',e=>{if(!e.target.closest('#find'))closeList()})
+q.onkeydown=e=>{if(e.key==='Escape')closeList()}
+function editor(f,scan=false){
+ const field=(n,id,v)=>'<label>'+n+'<div class=input><input type=number step=any min=0 id="'+id+'" value="'+(v??'')+'"></div></label>'
+ modal(scan?'Scan label':'Product details',(scan?scannerMarkup():'')+
+ '<label>Product name<div class=input><input id=fn value="'+esc(f.name)+'" placeholder="My product"></div></label><div class=fields>'+field('Pack price (£)','fp',f.price||'')+field('Pack size','fs',f.size||'')+'</div><div class=row>Nutrition per 100 <select aria-label="Pack unit" id=fu><option>g</option><option>ml</option></select></div><div class=fields>'+rows.map(([n],i)=>field(n+(i===7?' (kcal)':' (g)'),'v'+i,f.v[i])).join('')+'</div><p>Leave unknown values blank.</p><p id=error role=alert></p><button class=primary id=apply>Calculate</button>')
+ $('fu').value=f.unit
+ $('apply').onclick=()=>{
+ let v=rows.map((_,i)=>$('v'+i).value===''?null:+$('v'+i).value)
+ if(!(+$('fp').value>0&&+$('fs').value>0)||v.every(x=>x==null)||v.some((x,i)=>x<0||x>(i===7?1000:100)))return $('error').textContent='Check the price, pack size and nutrients. Add at least one valid nutrient.'
+ if((v[4]!=null&&v[3]!=null&&v[4]>v[3])||(v[5]!=null&&v[2]!=null&&v[5]>v[2]))return $('error').textContent='Check saturated fat against total fat and sugars against carbohydrate.'
+ show({...((f===food && f.name===$('fn').value.trim())?{mass:f.mass}:{}),name:$('fn').value.trim()||'My product',brand:scan?'Scanned label':'Custom product',unit:$('fu').value,price:+$('fp').value,size:+$('fs').value,v});dlg.close()
+ }
+ if(scan)setupScan()
+}
+$('edit').onclick=()=>editor(food)
+$('manual').onclick=()=>editor({name:'',unit:'g',v:[]})
+$('scan').onclick=()=>editor({name:'',unit:'g',v:[]},true)
+function parse(t,onlyPrice){
+ t=t.toLowerCase().replace(/(\d),(\d)/g,'$1.$2')
+ let price=t.match(/£\s*(\d+(?:\.\d{1,2})?)/)?.[1]||t.match(/\b(\d+)\s*p\b/)?.[1]/100||(onlyPrice&&t.match(/\b\d+\.\d\d\b/)?.[0])
+ if(price)$('fp').value=price
+ if(onlyPrice)return !!price
+ let weight=t.match(/(?:net(?: weight| contents)?|pack size|weight)\s*[: ]*([\d.]+)\s*(kg|g|ml|l)\b/)||t.match(/^\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s*$/m)
+ if(weight)$('fs').value=+weight[1]*(['kg','l'].includes(weight[2])?1000:1)
+ $('fu').value=/100\s*ml/.test(t)||['l','ml'].includes(weight?.[2])?'ml':'g'
+ const patterns=[/protein/,/fib[er]{2}/,/carb/,/\bfat/,/saturat/,/sugar/,/\bsalt/]
+ for(let line of t.split('\n')){
+ let kcal=line.match(/([\d.]+)\s*kcal/)
+ if(kcal&&!$('v7').value)$('v7').value=kcal[1]
+ patterns.forEach((re,i)=>{
+ if(!re.test(line)||(i===3&&/saturat|trans/.test(line))||/unsaturat|added sugar/.test(line))return
+ let m=line.slice(line.search(re)).match(/(\d+(?:\.\d+)?)\s*(mg|g)?/)
+ if(m&&!line.includes('<')&&!$('v'+i).value)$('v'+i).value=+m[1]/(m[2]==='mg'?1000:1)
+ })
+ }
+}
+show(food)
+$('about').onclick=$('story').onclick=()=>modal('About H4rmony Food',`
+<div class="identity"><img src="h4rmony.png" width="112" height="112" alt="The H4rmony Project logo"><strong>See what you eat.<br>See what you pay.<br>See what nature pays.</strong></div>
+<p>H4rmony Food is an app by <a href="https://theh4rmonyproject.org/" target="_blank" rel="noopener">The H4rmony Project</a>. We explore how the stories we tell shape our relationship with the living world.</p>
+<p>A price tag tells part of a food’s story. Here you can see what a portion costs, what it contains and how much freshwater different foods take to produce.</p>
+<p>We keep environmental averages separate from individual products. You decide which comparisons matter to you.</p>
+<button class="primary" id="explain">How it works</button>`)
+$('body').addEventListener('click',e=>{if(e.target.id==='explain')$('help').click()})
