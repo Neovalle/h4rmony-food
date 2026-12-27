@@ -91,3 +91,33 @@ h1{font-size:clamp(32px,4.1vw,49px);text-wrap:balance}h1 span{display:inline-blo
  nav{padding-inline:8px;gap:4px}
  #help i{display:none}
 }
+#endCompare{margin:auto}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.pair article,#pairResult{padding:20px;min-width:0}
+.pair .row{justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.pair h2,#nextStep{font-size:19px}
+.pair p{font-weight:650;color:var(--green);margin:10px 0 15px}
+.pairHint,#pairResult p{font-size:14px;color:var(--dim);line-height:1.55;margin:14px 0}
+#secondChoices{max-height:190px;overflow:auto;margin-top:8px}
+#secondChoices button{width:100%;text-align:left;justify-content:start;padding:11px;min-height:44px}
+#pairResult table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+#pairResult th,#pairResult td{padding:12px 8px;text-align:right;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+#pairResult th:first-child{text-align:left;width:28%}
+#pairResult thead{background:#e6f4eb;color:#09553c}
+#pairResult small{display:block;background:none;color:var(--dim);font-weight:500;padding:3px 0 0;font-size:13px}
+#pairResult td{font-weight:750;color:var(--green)}
+@media(max-width:700px){
+ .pair{grid-template-columns:1fr;gap:10px}
+ .pair article,#pairResult{padding:14px}
+ #pairResult td,#pairResult th{font-size:13px;padding:10px 3px}
+ #pairResult small{font-size:12px}
+}
+.pickActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.pickActions button,#comparePack,#onlineFoods{background:#e6f4eb;color:#09553c;min-height:44px;padding:8px}
+.pickActions button:hover,#comparePack:hover,#onlineFoods:hover{background:#cfead9}
+.pairMeta,#pairResult td.missing{font-weight:500;color:var(--dim);font-size:13px}
+.pairMeta{margin:0 0 12px;overflow-wrap:anywhere}
+.pair p{overflow-wrap:anywhere}
+#onlineFoods,#comparePack{margin-top:12px;width:100%}
+#pairMatches button{border-bottom:1px solid var(--line)}
+@media(max-width:380px){.pickActions button{font-size:13px}}

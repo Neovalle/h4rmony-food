@@ -51,14 +51,17 @@ $('help').onclick=()=>{
  <p>For example, enter <b>150</b> for an apple portion and <b>2.00</b> for £2/kg. The cost appears just below the fields as <b>£0.30</b>. Leave the price blank to see nutrients only.</p>
  <p><b>Price share</b> uses each nutrient’s weight as a fraction of your portion. Energy has no weight. Sugars are included in carbohydrate and saturated fat in fat, so don’t add the rows together.</p>
  <h4>Compare nutrient costs</h4>
- <p>Choose lentils and enter their price per kg. For boiled lentils, divide the amount you paid by the cooked weight in kilograms. Select <b>Compare nutrient costs</b>, choose another food and enter its price per kg. Compare the cost of getting 10 g of protein, 5 g of fibre or the other amounts shown. Each row uses the full price of the food needed to supply that amount. These amounts are for comparison only.</p>
+ <p>Tap <b>Compare this product</b> in Price split or <b>Compare two foods</b> in Food nutrients. Your current food fills the first column. Use the buttons under either food to replace it.</p>
+ <p><b>Search foods</b> includes the UK food database and packaged foods. Tap Search Open Food Facts for more matches by name or barcode. You can also choose <b>My saved products</b>, <b>Scan a label</b> or <b>Enter manually</b>. These choices leave your bookmarks unchanged.</p>
+ <p>Enter a price per kg for UK foods. For packs, check the price and size. We calculate the price per kg from the net weight. For drinks, enter both volume and net weight. You can adjust the comparison price without editing a bookmark.</p>
+ <p>Read across the protein row to see how much of each food provides 10 g of protein and what it costs. Missing figures appear as Unknown. Return to your portion or pack with the back button above the comparison.</p>
  <button class=link id=goPrice>Go to Price per kg</button>
  <h3>Environment</h3>
  <p>Choose two foods and a weight to compare their average greenhouse gas emissions and freshwater withdrawals. These figures are independent of the product calculator.</p>
  <h3>Cite H4rmony Food</h3>
  <p>Tap <b>Cite</b> at the top to copy a reference crediting Jorge Vallego. For the underlying data, follow the source links in each section.</p>`)
  $('goPrice').onclick=()=>{
- dlg.close();viewPage('whole')
+ dlg.close();viewPage('whole');if(!$('compareFoods').hidden)leavePair()
  if(document.querySelector('.portion').hidden){$('term').value='';foodList()}
  $('kg').focus({preventScroll:true});$('kg').scrollIntoView({block:'center'})
  }
@@ -82,6 +85,10 @@ function results(a,msg){
  list.hidden=false;list.innerHTML=a.slice(0,30).map(f=>'<button>'+icon('shopping-basket')+'<span>'+esc(f.name)+'<br><span style="color:#63746c;font-weight:500">'+esc(f.brand)+(f.size?' · '+f.size+f.unit:'')+'</span></span></button>').join('')+'<p>'+msg+'</p><button class=link id=other>'+icon('plus')+'Enter product manually</button>'
  list.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{closeList();if(a[i]){show(a[i]);q.value='';$('clear').hidden=true;if(!food.price)$('price').focus()}else editor({name:q.value,unit:'g',v:[]})});icons()
 }
+async function fetchProducts(str){
+ let base='https://world.openfoodfacts.org/',barcode=/^\d{8,14}$/.test(str)
+ return fetch(base+(barcode?'api/v2/product/'+str+'.json':'cgi/search.pl?search_terms='+encodeURIComponent(str)+'&search_simple=1&action=process&json=1&page_size=20')+'&fields=product_name,brands,quantity,nutriments,code,product_quantity,product_quantity_unit'.replace(/^&/,barcode?'?':'&'),{signal:AbortSignal.timeout(12000)}).then(r=>r.json())
+}
 function search(live=false){
  let str=q.value.trim().toLowerCase(),id=++request
  $('clear').hidden=!str
@@ -89,8 +96,7 @@ function search(live=false){
  if(!str)return results([example,...db.slice(0,4)],'Try a product name, brand or barcode.')
  if(!live)return results(a,'Press Search or Enter to search Open Food Facts online.')
  results(a,'Searching Open Food Facts…')
- let base='https://world.openfoodfacts.org/',barcode=/^\d{8,14}$/.test(str)
- fetch(base+(barcode?'api/v2/product/'+str+'.json':'cgi/search.pl?search_terms='+encodeURIComponent(str)+'&search_simple=1&action=process&json=1&page_size=20')+'&fields=product_name,brands,quantity,nutriments,code,product_quantity,product_quantity_unit'.replace(/^&/,barcode?'?':'&'),{signal:AbortSignal.timeout(12000)}).then(r=>r.json()).then(data=>{
+ fetchProducts(str).then(data=>{
  if(id!==request)return
  for(let p of data.products||[data.product])if(p?.product_name&&!a.some(f=>f.code===p.code))a.push(product(p))
  results(a,a.length?'Check the pack details before comparing.':'No matches. Try a shorter name or scan the label.')
@@ -101,10 +107,11 @@ $('search').onsubmit=e=>{e.preventDefault();search(true)}
 $('clear').onclick=()=>{q.value='';q.focus();search()}
 document.addEventListener('click',e=>{if(!e.target.closest('#find'))closeList()})
 q.onkeydown=e=>{if(e.key==='Escape')closeList()}
-function editor(f,scan=false){
+function editor(f,scan=false,accept=null){
  const field=(n,id,v)=>'<label>'+n+'<div class=input><input type=number inputmode=decimal step=any min=0 id="'+id+'" value="'+(v??'')+'"></div></label>'
  modal(scan?'Scan label':'Product details',(scan?scannerMarkup():'')+
  '<label>Product name<div class=input><input id=fn value="'+esc(f.name)+'" placeholder="My product"></div></label><div class=fields>'+field('Pack price (£)','fp',f.price||'')+field('Pack size','fs',f.size||'')+'</div><div id=liquidWeight hidden>'+field('Net weight of liquid (g)','fm',f.mass||'')+'</div><div class=row>Nutrition per 100 <select aria-label="Pack unit" id=fu><option>g</option><option>ml</option></select></div><div class=fields>'+rows.map(([n],i)=>field(n+(i===7?' (kcal)':' (g)'),'v'+i,f.v[i])).join('')+'</div><p>Enter the pack price, pack size and at least one nutrient in grams. Leave unknown nutrients blank.</p><p id=error role=alert></p><button class=primary id=apply>Calculate</button>')
+ if(accept)$('apply').textContent='Use in comparison'
  $('fu').value=f.unit
  const syncUnit=()=>$('liquidWeight').hidden=$('fu').value!=='ml'
  $('fu').onchange=syncUnit
@@ -143,6 +150,12 @@ function editor(f,scan=false){
   const product={name:$('fn').value.trim()||'My product',brand:scan?'Scanned label':'Custom product',unit,price,size,v}
   if(unit==='ml')product.mass=mass
   if(!parts(product)?.length)return warn('v0','The nutrients add up to more than the pack weighs. Check the decimal points and use the per 100 '+unit+' column.')
+  if(accept){
+   product.brand=f.brand||product.brand
+   dlg.close()
+   accept(product)
+   return
+  }
   show(product)
   dlg.close()
   $('breakdown').scrollIntoView({block:'start'})
@@ -183,7 +196,7 @@ $('body').addEventListener('click',e=>{if(e.target.id==='explain')$('help').clic
 
 $('cite').onclick=()=>{
  const url=location.hostname.endsWith('.github.io')?location.origin+location.pathname:'https://theh4rmonyproject.org/'
- const reference='Vallego, J. (2026). H4rmony Food (Version 1.3.2) [Web application]. The H4rmony Project. '+url
+ const reference='Vallego, J. (2026). H4rmony Food (Version 1.5) [Web application]. The H4rmony Project. '+url
  modal('Cite H4rmony Food',`
  <p>Created by <b>Jorge Vallego</b> for The H4rmony Project.</p>
  <label for="reference">Suggested reference</label>

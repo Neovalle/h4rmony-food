@@ -19,8 +19,8 @@ function amount(v,i,grams){
  const n=v*grams/100
  return (n>0&&n<.001?'&lt;0.001':fmt(+n.toPrecision(4)))+' '+units[i]
 }
-let keptFood=null
-const targets=[100,10,5,10,1,1,1,100,100,100,1,10,10,1]
+
+const targets=[100,10,5,10,1,1,1,100,100,100,1,10,10,1,1]
 function nutrientMoney(pounds){
  if(pounds===0)return '0p'
  if(pounds<.0001)return '&lt;0.01p'
@@ -40,30 +40,152 @@ function portion(){
  const valid=kg>=0&&g>0,cost=valid?g*kg/1000:NaN
  $('chosen').textContent=current[1]
  $('servingCost').textContent=valid?'Portion cost · £'+cost.toFixed(2):''
- $('keepFood').hidden=!!keptFood||!valid
- $('endCompare').hidden=!keptFood
- $('keptFood').textContent=keptFood?'Saved food · '+keptFood.food[1]+' (£'+fmt(keptFood.kg)+'/kg)':''
  const table=$('nutri')
- table.className=keptFood?'comparing':''
+
  const row=cells=>'<div class=line>'+cells.map(c=>'<span>'+c+'</span>').join('')+'</div>'
- if(keptFood){
- const same=current===keptFood.food
- $('costHint').textContent=(same?'Choose another food from the search results and enter its price per kg. ':!(kg>=0)?'Enter the second price per kg. ':'')+'Each price buys enough food to provide the amount shown. Portion size does not affect this comparison. A dash means the cost cannot be calculated.'
- table.innerHTML=row(['Nutrient amount','Saved food','Selected food'])+names.map((n,i)=>row([n+'<small>'+targets[i]+' '+units[i]+'</small>',supply(keptFood.food,i,keptFood.kg),same?'—':supply(current,i,kg)])).join('')
- return
- }
  $('costHint').textContent=valid?'Price share is based on weight. Energy has no weight. Sugars are part of carbohydrate and saturated fat is part of fat, so the rows overlap.':'Enter a price per kg to see each nutrient’s share of the portion price and compare foods.'
  table.innerHTML=g>0?row(['Nutrient','Per 100 g','Your portion',...(valid?['Price share']:[])])+names.map((n,i)=>row([n,amount(current[2][i],i,100),amount(current[2][i],i,g),...(valid?[share(current[2][i],i,cost)]:[])])).join(''):'<p>Enter a portion weight above zero.</p>'
 }
-$('keepFood').onclick=()=>{
- keptFood={food:current,kg:$('kg').valueAsNumber}
- portion()
- $('term').focus()
- $('term').select()
+const pairFoods={A:null,B:null}
+let fromPack=false
+function packFood(pack){
+ const mass=pack.unit==='ml'?pack.mass:pack.size
+ const scale=pack.size/mass
+ const values=[7,0,1,2,5,3,4].map(i=>pack.v[i]==null?null:pack.v[i]*scale)
+ while(values.length<names.length)values.push(null)
+ values.push(pack.v[6]==null?null:pack.v[6]*scale)
+ return [null,pack.name,values,pack]
 }
-$('endCompare').onclick=()=>{keptFood=null;portion()}
+function pairPrice(k){
+ const input=$('price'+k)
+ return input.dataset.exactPrice===undefined?input.valueAsNumber:Number(input.dataset.exactPrice)
+}
+function pairResults(){
+ const a=pairPrice('A'),b=pairPrice('B')
+ const {A,B}=pairFoods
+ const ready=A&&B&&a>=0&&b>=0
+ $('pairTable').hidden=!ready
+ $('nextStep').textContent=!A?'Choose your first food':!B?'Choose a second food to compare with '+A[1]:!(a>=0)?'Enter the price per kg for '+A[1]:!(b>=0)?'Enter the price per kg for '+B[1]:'Cost for the same nutrient amount'
+ if(!ready)return
+ const priceCell=(food,i,kg)=>{
+  const value=food[2][i]
+  if(!(value>0))return '<td class=missing>'+(value==null?'Unknown':value==='Tr'?'Trace':'None')+'</td>'
+  const grams=100*targets[i]/value
+  return '<td>'+supply(food,i,kg)+'<small>'+fmt(+grams.toPrecision(4))+' g of food</small></td>'
+ }
+ const heading=(f,kg)=>'<th scope=col>'+esc(f[1])+'<small>£'+fmt(kg)+'/kg</small></th>'
+ $('pairHead').innerHTML='<tr><th scope=col>To get</th>'+heading(A,a)+heading(B,b)+'</tr>'
+ const order=[1,2,0,3,4,5,6,14,7,8,9,10,11,12,13]
+ $('pairRows').innerHTML=order.filter(i=>i!==14||A[3]||B[3]).map(i=>'<tr><th scope=row>'+(names[i]||'Salt')+'<small>'+targets[i]+' '+(units[i]||'g')+'</small></th>'+priceCell(A,i,a)+priceCell(B,i,b)+'</tr>').join('')
+}
+function setPair(k,f,price=''){
+ pairFoods[k]=f
+ $('details'+k).hidden=!f
+ delete $('price'+k).dataset.exactPrice
+ $('price'+k).value=price
+ if(f){
+  const pack=f[3]
+  $('name'+k).textContent=f[1]
+  $('meta'+k).textContent=pack?[pack.brand,'£'+pack.price.toFixed(2)+' for '+fmt(pack.size)+' '+pack.unit+(pack.unit==='ml'?' ('+fmt(pack.mass)+' g)':'')].filter(Boolean).join(' · '):'UK food database'
+  $('edit'+k).hidden=!pack
+  if(pack){
+   const exact=pack.price*1000/(pack.unit==='ml'?pack.mass:pack.size)
+   $('price'+k).dataset.exactPrice=String(exact)
+   $('price'+k).value=Number(exact.toFixed(3))||exact
+  }
+ }
+ pairResults()
+}
+function usePack(k,pack,review=false,scan=false){
+ const accept=p=>setPair(k,packFood(p))
+ if(review||!pack.price||!parts(pack)?.length||!pack.v.slice(0,7).some(x=>x!=null)){
+  editor(structuredClone(pack),scan,accept)
+ }else{
+  if(dlg.open)dlg.close()
+  accept(pack)
+ }
+}
+function pairSearch(k){
+ modal('Search foods','<label>Food, brand or barcode<div class=input><input id=pairQuery type=search placeholder="Try lentils or bagels"></div></label><button id=onlineFoods class=link>Search Open Food Facts</button><p id=lookupState role=status></p><div id=pairMatches></div>')
+ const input=$('pairQuery'),matches=$('pairMatches'),status=$('lookupState')
+ let seq=0
+ const refresh=async online=>{
+  const id=++seq,term=input.value.toLowerCase().trim(),words=term.split(/\s+/)
+  const uk=term?foodsUK.filter(f=>words.every(w=>f[1].toLowerCase().includes(w))):Object.keys(starters).map(key=>byCode.get(key))
+  const packs=db.filter(f=>words.every(w=>(f.name+' '+f.brand+' '+f.code).toLowerCase().includes(w)))
+  const paint=(message,packFirst=false)=>{
+   status.textContent=message
+   const group=(title,items,isPack)=>items.length?'<h3>'+title+'</h3>'+items.map((f,i)=>'<button class=item data-kind="'+(isPack?'pack':'uk')+'" value="'+i+'">'+esc(isPack?f.name+' · '+f.brand:f[1])+'</button>').join(''):''
+   const one=group('UK food database',term?uk:uk.slice(0,5),false)
+   const two=group('Open Food Facts',term?packs:packs.slice(0,5),true)
+   matches.innerHTML=packFirst?two+one:one+two
+   matches.onclick=e=>{
+    const btn=e.target.closest('button')
+    if(!btn)return
+    if(btn.dataset.kind==='pack')usePack(k,packs[btn.value],true)
+    else{
+     dlg.close()
+     setPair(k,uk[btn.value])
+     $('price'+k).focus()
+    }
+   }
+  }
+  paint(!term?'Type a name to search or choose a suggestion.':uk.length||packs.length?'Choose a food below or search online.':'No local matches. Try searching Open Food Facts.')
+  if(!online||!term)return
+  status.textContent='Searching Open Food Facts…'
+  try{
+   const data=await fetchProducts(term)
+   if(id!==seq||input!==$('pairQuery')||!dlg.open)return
+   for(const item of data.products||[data.product])if(item?.product_name&&!packs.some(p=>p.code===item.code))packs.push(product(item))
+   paint(packs.length?'Check the pack details against the label.':'No matching packs found. Try another name or barcode.',true)
+  }catch{if(id===seq)status.textContent='Online search unavailable. Try a local food, scan or enter details manually.'}
+ }
+ input.oninput=()=>refresh(false)
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();refresh(true)}}
+ $('onlineFoods').onclick=()=>refresh(true)
+ refresh(false)
+ input.focus()
+}
+function pairSaved(k){
+ modal('My saved products',stash.length?stash.map((f,i)=>'<button class=item value="'+i+'">'+esc(f.name)+' · '+fmt(f.size)+' '+f.unit+' · £'+f.price.toFixed(2)+'</button>').join(''):'<p>No saved products in this browser yet. Tap the bookmark beside a product in Price split to save it.</p>')
+ $('body').querySelectorAll('button.item').forEach(btn=>btn.onclick=()=>usePack(k,stash[btn.value]))
+}
+for(const k of ['A','B']){
+ $('actions'+k).onclick=e=>{
+  const action=e.target.closest('button')?.dataset.pick
+  if(action==='search')pairSearch(k)
+  if(action==='saved')pairSaved(k)
+  if(action==='manual'||action==='scan')usePack(k,{name:'',unit:'g',v:[]},true,action==='scan')
+ }
+ $('edit'+k).onclick=()=>usePack(k,pairFoods[k][3],true)
+ $('price'+k).oninput=()=>{delete $('price'+k).dataset.exactPrice;pairResults()}
+}
+function openPair(pack){
+ fromPack=!!pack
+ viewPage('whole')
+ $('singleFood').hidden=true
+ $('compareFoods').hidden=false
+ $('endCompare').textContent=pack?'← Back to Price split':'← Back to my portion'
+ setPair('B',null)
+ if(pack){setPair('A',null);usePack('A',pack)}
+ else setPair('A',current,$('kg').value)
+ $('compareFoods').scrollIntoView({block:'start'})
+}
+$('keepFood').onclick=()=>openPair()
+$('comparePack').onclick=()=>openPair(food)
+function leavePair(){
+ if(pairFoods.A===current)$('kg').value=$('priceA').value
+ $('compareFoods').hidden=true
+ $('singleFood').hidden=false
+ portion()
+}
+$('endCompare').onclick=()=>{
+ leavePair()
+ if(fromPack)viewPage('pack')
+ $(fromPack?'product':'chosen').scrollIntoView({block:'start'})
+}
 function selectItem(f){
- if(f!==current)$('kg').value=keptFood?.food===f?keptFood.kg:''
+ if(f!==current)$('kg').value=''
  current=f
  for(const b of $('options').children)b.setAttribute('aria-pressed',b.value===f[0])
  portion()
