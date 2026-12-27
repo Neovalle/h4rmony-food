@@ -39,6 +39,8 @@ $('help').onclick=()=>{
  <h3>Price split · where your money goes</h3>
  <p>Enter the price and size of the whole pack. Each row shows the weight in the entire pack and its share of the price. For example, 2 g of salt in a 100 g pack is 2% of its weight, so salt accounts for 5p of a £2.50 pack.</p>
  <p>The split is an estimate by weight. Actual ingredient costs are unknown. Sugars and saturated fat are shown separately from other carbs and fats to avoid double counting. The remainder includes water and unlisted components. For drinks, enter net weight in grams as well as volume.</p>
+ <h4>Scan a label</h4>
+ <p>Photograph the nutrition panel with the per 100 g or 100 ml column first. Wait for the scan to finish. Check the figures and enter the whole pack price and size if missing. For liquids, add the net weight in grams. Tap Calculate to see the breakdown.</p>
  <h4>Save a product</h4>
  <p>Enter the pack price and size, then tap the bookmark beside the product name. This saves its price, size and nutrition values. Tap the same bookmark again to remove it.</p>
  <p>Tap <b>Saved</b> at the top to open your list. Choose a product to load it back into Price split, or tap the bin beside it to delete it.</p>
@@ -100,15 +102,50 @@ $('clear').onclick=()=>{q.value='';q.focus();search()}
 document.addEventListener('click',e=>{if(!e.target.closest('#find'))closeList()})
 q.onkeydown=e=>{if(e.key==='Escape')closeList()}
 function editor(f,scan=false){
- const field=(n,id,v)=>'<label>'+n+'<div class=input><input type=number step=any min=0 id="'+id+'" value="'+(v??'')+'"></div></label>'
+ const field=(n,id,v)=>'<label>'+n+'<div class=input><input type=number inputmode=decimal step=any min=0 id="'+id+'" value="'+(v??'')+'"></div></label>'
  modal(scan?'Scan label':'Product details',(scan?scannerMarkup():'')+
- '<label>Product name<div class=input><input id=fn value="'+esc(f.name)+'" placeholder="My product"></div></label><div class=fields>'+field('Pack price (£)','fp',f.price||'')+field('Pack size','fs',f.size||'')+'</div><div class=row>Nutrition per 100 <select aria-label="Pack unit" id=fu><option>g</option><option>ml</option></select></div><div class=fields>'+rows.map(([n],i)=>field(n+(i===7?' (kcal)':' (g)'),'v'+i,f.v[i])).join('')+'</div><p>Leave unknown values blank.</p><p id=error role=alert></p><button class=primary id=apply>Calculate</button>')
+ '<label>Product name<div class=input><input id=fn value="'+esc(f.name)+'" placeholder="My product"></div></label><div class=fields>'+field('Pack price (£)','fp',f.price||'')+field('Pack size','fs',f.size||'')+'</div><div id=liquidWeight hidden>'+field('Net weight of liquid (g)','fm',f.mass||'')+'</div><div class=row>Nutrition per 100 <select aria-label="Pack unit" id=fu><option>g</option><option>ml</option></select></div><div class=fields>'+rows.map(([n],i)=>field(n+(i===7?' (kcal)':' (g)'),'v'+i,f.v[i])).join('')+'</div><p>Enter the pack price, pack size and at least one nutrient in grams. Leave unknown nutrients blank.</p><p id=error role=alert></p><button class=primary id=apply>Calculate</button>')
  $('fu').value=f.unit
+ const syncUnit=()=>$('liquidWeight').hidden=$('fu').value!=='ml'
+ $('fu').onchange=syncUnit
+ syncUnit()
+ const resetError=()=>{
+  $('body').querySelectorAll('[aria-invalid]').forEach(input=>{
+   input.removeAttribute('aria-invalid')
+   input.removeAttribute('aria-describedby')
+  })
+  $('error').textContent=''
+ }
+ const warn=(id,message)=>{
+  const input=$(id),error=$('error')
+  input.setAttribute('aria-invalid','true')
+  input.setAttribute('aria-describedby','error')
+  input.closest('label').after(error)
+  error.textContent=message
+  input.focus({preventScroll:true})
+  input.scrollIntoView({block:'center'})
+ }
+ $('body').oninput=()=>{if($('error'))resetError()}
  $('apply').onclick=()=>{
- let v=rows.map((_,i)=>$('v'+i).value===''?null:+$('v'+i).value)
- if(!(+$('fp').value>0&&+$('fs').value>0)||v.every(x=>x==null)||v.some((x,i)=>x<0||x>(i===7?1000:100)))return $('error').textContent='Check the price, pack size and nutrients. Add at least one valid nutrient.'
- if((v[4]!=null&&v[3]!=null&&v[4]>v[3])||(v[5]!=null&&v[2]!=null&&v[5]>v[2]))return $('error').textContent='Check saturated fat against total fat and sugars against carbohydrate.'
- show({...((f===food && f.name===$('fn').value.trim())?{mass:f.mass}:{}),name:$('fn').value.trim()||'My product',brand:scan?'Scanned label':'Custom product',unit:$('fu').value,price:+$('fp').value,size:+$('fs').value,v});dlg.close()
+  resetError()
+  const price=+$('fp').value,size=+$('fs').value,unit=$('fu').value,mass=unit==='ml'?+$('fm').value:size
+  if(!(price>0))return warn('fp','Enter the price of the whole pack in pounds, for example 2.50.')
+  if(!(size>0))return warn('fs','Enter the whole pack size in '+unit+', using numbers only.')
+  if(!(mass>0))return warn('fm','Enter the net weight in grams to split the price by weight.')
+  const v=rows.map((_,i)=>$('v'+i).value===''?null:+$('v'+i).value)
+  for(const [i,x] of v.entries()){
+   const max=i===7?1000:100
+   if($('v'+i).validity.badInput||x<0||x>max)return warn('v'+i,'Check '+rows[i][0].toLowerCase()+'. Enter 0 to '+max+(i===7?' kcal':' g')+' per 100 '+unit+' or leave blank.')
+  }
+  if(v.slice(0,7).every(x=>x==null))return warn('v0','Enter at least one nutrient in grams, such as protein or salt. Calories alone cannot give a weight split.')
+  if(v[3]!=null&&v[4]>v[3])return warn('v4','Saturated fat cannot exceed total fat. Check both values.')
+  if(v[2]!=null&&v[5]>v[2])return warn('v5','Sugars cannot exceed total carbohydrate. Check both values.')
+  const product={name:$('fn').value.trim()||'My product',brand:scan?'Scanned label':'Custom product',unit,price,size,v}
+  if(unit==='ml')product.mass=mass
+  if(!parts(product)?.length)return warn('v0','The nutrients add up to more than the pack weighs. Check the decimal points and use the per 100 '+unit+' column.')
+  show(product)
+  dlg.close()
+  $('breakdown').scrollIntoView({block:'start'})
  }
  if(scan)setupScan()
 }
@@ -123,6 +160,7 @@ function parse(t,onlyPrice){
  let weight=t.match(/(?:net(?: weight| contents)?|pack size|weight)\s*[: ]*([\d.]+)\s*(kg|g|ml|l)\b/)||t.match(/^\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\s*$/m)
  if(weight)$('fs').value=+weight[1]*(['kg','l'].includes(weight[2])?1000:1)
  $('fu').value=/100\s*ml/.test(t)||['l','ml'].includes(weight?.[2])?'ml':'g'
+ $('fu').onchange()
  const patterns=[/protein/,/fib[er]{2}/,/carb/,/\bfat/,/saturat/,/sugar/,/\bsalt/]
  for(let line of t.split('\n')){
  let kcal=line.match(/([\d.]+)\s*kcal/)
@@ -145,7 +183,7 @@ $('body').addEventListener('click',e=>{if(e.target.id==='explain')$('help').clic
 
 $('cite').onclick=()=>{
  const url=location.hostname.endsWith('.github.io')?location.origin+location.pathname:'https://theh4rmonyproject.org/'
- const reference='Vallego, J. (2026). H4rmony Food (Version 1.3) [Web application]. The H4rmony Project. '+url
+ const reference='Vallego, J. (2026). H4rmony Food (Version 1.3.2) [Web application]. The H4rmony Project. '+url
  modal('Cite H4rmony Food',`
  <p>Created by <b>Jorge Vallego</b> for The H4rmony Project.</p>
  <label for="reference">Suggested reference</label>

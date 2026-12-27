@@ -71,7 +71,7 @@ async function readPhoto(file,price){
  const status=$('status'),apply=$('apply'),sources=$('sources')
  if(!status||apply.disabled)return
  let worker,url,timeout
- apply.disabled=true;sources.hidden=true
+ apply.disabled=true;apply.textContent='Reading photo…';sources.hidden=true
  status.textContent='Reading on this device…'
  try{
   let img=file
@@ -86,19 +86,21 @@ async function readPhoto(file,price){
   thumb.id=price?'tagThumb':'labelThumb';$(thumb.id)?.remove();$('images').append(thumb)
   const path=new URL('.',location.href).href
   const recognise=async()=>{
-   worker=await Tesseract.createWorker('eng',1,{workerPath:path+'worker.min.js',corePath:path+'tesseract-core-lstm.wasm.js',langPath:path.slice(0,-1),workerBlobURL:false,logger:m=>{if(m.status==='recognizing text')status.textContent='Reading… '+Math.round(m.progress*100)+'%'}})
+   worker=await Tesseract.createWorker('eng',1,{workerPath:path+'worker.min.js',corePath:path+'tesseract-core-lstm.wasm.js',langPath:path.slice(0,-1),workerBlobURL:false,logger:m=>{if(m.status==='recognizing text')apply.textContent=status.textContent='Reading… '+Math.round(m.progress*100)+'%'}})
    if(!apply.disabled||status!==$('status')){worker.terminate();return ''}
    await worker.setParameters({tessedit_pageseg_mode:'6'})
    return (await worker.recognize(c)).data.text
   }
   const text=await Promise.race([recognise(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Recognition timed out')),75000)})])
   if(status!==$('status'))return
+  const previous=rows.map((_,i)=>$('v'+i).value)
   if(!price)rows.forEach((_,i)=>$('v'+i).value='')
   $('raw').textContent+=text+'\n'
   const found=parse(text,price)
   const count=rows.filter((_,i)=>$('v'+i).value!=='').length
+  if(!price&&!count)previous.forEach((value,i)=>$('v'+i).value=value)
   status.textContent=price?(found?'Check the price below.':'No price detected. Try again or type it below.'):count?'Read '+count+' of 8 nutrition fields. Check each value below.':'No nutrients recognised. Try a closer photo or enter the values below.'
   $('priceOnly').checked=false
  }catch{status.textContent='Could not read this image. Try another clear photo or enter the values below.'}
- finally{clearTimeout(timeout);if(url)URL.revokeObjectURL(url);worker?.terminate();apply.disabled=false;sources.hidden=false}
+ finally{clearTimeout(timeout);if(url)URL.revokeObjectURL(url);worker?.terminate();apply.disabled=false;apply.textContent='Calculate';sources.hidden=false}
 }
